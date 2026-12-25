@@ -49,6 +49,6 @@ npm run test:e2e
 ## Release and WordPress.org sync
 
 - **Releasing:** set the same whole number in the `Version` header and `Stable tag` in `README.md`, add a changelog entry, and rebuild the minified file. Then push a tag with that number (`5`). `deploy.yml` publishes it to WordPress.org, unless that version already exists there. The version in `package.json` isn’t used.
-- **Readme and assets:** every push to `trunk` syncs `README.md` and `.wordpress-org/` (the live preview’s blueprint) to WordPress.org right away, for the released version too. That includes `Stable tag`, so push the release tag right after merging a version bump.
+- **Readme and assets:** a push to `trunk` that changes `Tested up to` or `.wordpress-org/` (the live preview’s blueprint) goes live right away, for the released version too. Other `README.md` changes go out with the next release. Nothing is synced while `Stable tag` names a version that isn’t on WordPress.org yet, so push the release tag right after merging a version bump.
 - **Tested up to:** `update-tested-up-to.yml` checks for a new WordPress version every Friday, runs the e2e tests against it, then opens and merges its own PR.
 - **What ships:** everything not listed in `.distignore`. Add new development files there.
