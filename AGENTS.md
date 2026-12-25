@@ -27,7 +27,11 @@ npm run test:e2e:install
 npm run test:e2e
 ```
 
-There are no unit tests. The required “Playwright E2E” check only starts when a PR touches files in its path filter. A PR that touches none of them, such as a change to this file, can only be merged by an admin bypassing the check.
+- There are no unit tests.
+- If port 8888 is taken, set `WP_ENV_PORT` for both `npm run start` and `npm run test:e2e`.
+- `composer install` creates a `composer.lock`. The repo doesn’t track one, so don’t commit it.
+- The PHPCS job runs on every push and fails on warnings as well as errors, but it isn’t a required check.
+- The required “Playwright E2E” check only starts when a PR touches files in its path filter. A PR that touches none of them, such as a change to this file, can only be merged by an admin bypassing the check.
 
 ## How it works
 
@@ -40,12 +44,11 @@ There are no unit tests. The required “Playwright E2E” check only starts whe
 
 - **Commit the minified file.** The deploy has no build step, so after changing `js/twenty-eleven-showcase-slider.js`, run `npm run build` and commit both files.
 - **The tests don’t cover the minified file.** The local site sets `SCRIPT_DEBUG`, which loads the unminified one.
-- **The script’s cache version is the `Version` header** in the plugin file.
 - Other code may refer to the script handle `twenty-eleven-showcase-slider` or the two `twentyeleven_showcase_slider_*` functions, so keep those names.
 
 ## Release and WordPress.org sync
 
 - **Releasing:** set the same whole number in the `Version` header and `Stable tag` in `README.md`, add a changelog entry, and rebuild the minified file. Then push a tag with that number (`5`). `deploy.yml` publishes it to WordPress.org, unless that version already exists there. The version in `package.json` isn’t used.
-- **Readme and assets:** every push to `trunk` syncs `README.md` and `.wordpress-org/` to WordPress.org right away, for the released version too. That includes `Stable tag`, so push the release tag right after merging a version bump.
+- **Readme and assets:** every push to `trunk` syncs `README.md` and `.wordpress-org/` (the live preview’s blueprint) to WordPress.org right away, for the released version too. That includes `Stable tag`, so push the release tag right after merging a version bump.
 - **Tested up to:** `update-tested-up-to.yml` checks for a new WordPress version every Friday, runs the e2e tests against it, then opens and merges its own PR.
 - **What ships:** everything not listed in `.distignore`. Add new development files there.
