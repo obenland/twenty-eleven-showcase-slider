@@ -34,6 +34,7 @@ npm run test:php:coverage    # fails below 100% coverage
 ```
 
 - PHPUnit runs twice, once with Twenty Eleven and once with another theme, because the plugin checks the theme only once, while loading. Each test file belongs to one of the two suites in `phpunit.xml`.
+- The e2e tests share their posts and pages, so a test that changes the site has to put it back. The carousel tests move the browser’s clock with `page.clock` instead of waiting. The activation test uses the real clock on purpose, to prove that the real timer works.
 - If port 8888 is taken, set `WP_ENV_PORT` for both `npm run start` and `npm run test:e2e`. The PHPUnit site uses port 8889, which the same variable changes.
 - `composer install` creates a `composer.lock`. The repo doesn’t track one, so don’t commit it.
 - The PHPCS job runs on every push. Its lint step never fails, but the next step, `cs2pr`, fails the job on any error or warning. It isn’t a required check.
