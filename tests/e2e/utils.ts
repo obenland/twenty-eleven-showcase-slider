@@ -50,6 +50,7 @@ type Site = {
 	plainUrl: string;
 	/** Posts that the showcase features, in order. */
 	postIds: number[];
+	/** The two pages above. */
 	pageIds: number[];
 	/** What the site looked like before the tests. */
 	before: { theme: string; stickyPosts: number[] };

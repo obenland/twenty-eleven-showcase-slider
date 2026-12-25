@@ -32,7 +32,7 @@ const setTabHidden = ( page: Page, hidden: boolean ) =>
 // Time only passes when a test says so. The activation test uses the real clock.
 test.beforeEach( async ( { page } ) => {
 	await page.clock.install( { time: 0 } );
-	await page.clock.pauseAt( 1000 );
+	await page.clock.pauseAt( 60_000 );
 } );
 
 test( 'features each sticky post for four seconds and starts over', async ( {
