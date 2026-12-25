@@ -30,7 +30,7 @@ npm run test:e2e
 - There are no unit tests.
 - If port 8888 is taken, set `WP_ENV_PORT` for both `npm run start` and `npm run test:e2e`.
 - `composer install` creates a `composer.lock`. The repo doesn’t track one, so don’t commit it.
-- The PHPCS job runs on every push and fails on warnings as well as errors, but it isn’t a required check.
+- The PHPCS job runs on every push. Its lint step never fails, but the next step, `cs2pr`, fails the job on any error or warning. It isn’t a required check.
 - The required “Playwright E2E” check only starts when a PR touches files in its path filter. A PR that touches none of them, such as a change to this file, can only be merged by an admin bypassing the check.
 
 ## How it works
