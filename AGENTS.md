@@ -1,0 +1,54 @@
+# AGENTS.md
+
+This file provides guidance to coding agents (Claude Code, Codex, etc.) when working with code in this repository.
+
+## What this is
+
+Twenty Eleven Showcase Slider is a WordPress.org plugin that makes the featured posts on Twenty Eleven’s Showcase page template advance on their own every four seconds. It is one PHP file and one vanilla JavaScript file, with no settings and no stored data.
+
+The default branch is `trunk`. `README.md` is also the WordPress.org readme, so keep its header lines and section headings in that format.
+
+## Commands
+
+Use the Node version in `.nvmrc`.
+
+```bash
+composer install       # PHPCS with the WordPress standard
+npm ci
+
+npm run build          # regenerates js/twenty-eleven-showcase-slider.min.js
+
+# Same check as CI
+vendor/bin/phpcs --standard=WordPress --extensions=php --ignore="node_modules,vendor" .
+
+# E2E tests against a local site (Docker), which installs and activates Twenty Eleven
+npm run start
+npm run test:e2e:install
+npm run test:e2e
+```
+
+- There are no unit tests.
+- If port 8888 is taken, set `WP_ENV_PORT` for both `npm run start` and `npm run test:e2e`.
+- `composer install` creates a `composer.lock`. The repo doesn’t track one, so don’t commit it.
+- The PHPCS job runs on every push. Its lint step never fails, but the next step, `cs2pr`, fails the job on any error or warning. It isn’t a required check.
+- The required “Playwright E2E” check only starts when a PR touches files in its path filter. A PR that touches none of them stays blocked, so add the path there.
+
+## How it works
+
+- The plugin file returns early unless the parent theme is `twentyeleven`, so child themes work and every other theme loads nothing.
+- On pages that use the `showcase.php` template, it dequeues the theme’s `twentyeleven-showcase` script and enqueues its own in the footer. The theme enqueues its script at the top of the template, before `wp_enqueue_scripts` runs, which is why dequeuing on that hook works.
+- The script replaces the theme’s click handling as well as adding the timer. It relies on the theme’s markup: links in `.feature-slider` whose hash points at a `#featured-post-N` section, and an `active` class on the current link.
+- The timer stops while the tab is hidden or the slider is off screen, and never starts for visitors who prefer reduced motion. Clicking a slide restarts it.
+
+## Gotchas
+
+- **Commit the minified file.** The deploy has no build step, so after changing `js/twenty-eleven-showcase-slider.js`, run `npm run build` and commit both files.
+- **The tests don’t cover the minified file.** The local site sets `SCRIPT_DEBUG`, which loads the unminified one. To test the minified one, turn `SCRIPT_DEBUG` off under `config` in a `.wp-env.override.json`, and don’t commit that file.
+- Other code may refer to the script handle `twenty-eleven-showcase-slider` or the two `twentyeleven_showcase_slider_*` functions, so keep those names.
+
+## Release and WordPress.org sync
+
+- **Releasing:** set the same whole number in the `Version` header and `Stable tag` in `README.md`, add a changelog entry, and rebuild the minified file. Then push a tag with that number (`5`). `deploy.yml` publishes it to WordPress.org, unless that version already exists there. The version in `package.json` isn’t used.
+- **Readme and assets:** every push to `trunk` syncs `README.md` and `.wordpress-org/` (the live preview’s blueprint) to WordPress.org right away, for the released version too. That includes `Stable tag`, so push the release tag right after merging a version bump.
+- **Tested up to:** `update-tested-up-to.yml` checks for a new WordPress version every Friday, runs the e2e tests against it, then opens and merges its own PR.
+- **What ships:** everything not listed in `.distignore`. Add new development files there.
