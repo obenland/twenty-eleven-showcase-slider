@@ -51,10 +51,7 @@ jobs:
             - name: Start WordPress (with twentyeleven)
               run: npm run start
 
-            - name: Run Playwright tests
-              run: npm run test:e2e
-
-            - name: Require 100% JavaScript coverage
+            - name: Run Playwright tests and require 100% JavaScript coverage
               run: npm run test:e2e:coverage
 
             - name: Upload Playwright report on failure
