@@ -37,7 +37,7 @@ npm run test:php:coverage    # fails below 100% coverage
 - If port 8888 is taken, set `WP_ENV_PORT` for both `npm run start` and `npm run test:e2e`. The PHPUnit site uses port 8889, which the same variable changes.
 - `composer install` creates a `composer.lock`. The repo doesn’t track one, so don’t commit it.
 - The PHPCS job runs on every push. Its lint step never fails, but the next step, `cs2pr`, fails the job on any error or warning. It isn’t a required check.
-- `trunk` requires the “Playwright E2E” check. It only runs `npm run test:e2e:coverage`, so it doesn’t notice an outdated minified file. The weekly version check runs `npm run test:e2e`, which uses that file. Don’t add `paths:` filters under `pull_request` in `test-e2e.yml`: a required check that never reports blocks the PR.
+- `trunk` requires the “Playwright E2E” check. It only runs `npm run test:e2e:coverage`, so it doesn’t notice an outdated minified file. Only `update-tested-up-to.yml` runs `npm run test:e2e`, which uses that file, and only when there’s a new major WordPress version. Don’t add `paths:` filters under `pull_request` in `test-e2e.yml`: a required check that never reports blocks the PR.
 - Actions in `.github/workflows/` are pinned to a full commit, with the version in a comment; Dependabot updates both. A tag can be moved to other code, and some of these steps see the WordPress.org password.
 
 ## How it works
