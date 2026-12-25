@@ -43,7 +43,7 @@ npm run test:e2e
 ## Gotchas
 
 - **Commit the minified file.** The deploy has no build step, so after changing `js/twenty-eleven-showcase-slider.js`, run `npm run build` and commit both files.
-- **The tests don’t cover the minified file.** The local site sets `SCRIPT_DEBUG`, which loads the unminified one.
+- **The tests don’t cover the minified file.** The local site sets `SCRIPT_DEBUG`, which loads the unminified one. To test the minified one, turn `SCRIPT_DEBUG` off under `config` in a `.wp-env.override.json`, and don’t commit that file.
 - Other code may refer to the script handle `twenty-eleven-showcase-slider` or the two `twentyeleven_showcase_slider_*` functions, so keep those names.
 
 ## Release and WordPress.org sync
