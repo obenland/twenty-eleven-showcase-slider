@@ -1,0 +1,15 @@
+/*
+Theme Name: Showcase Child
+Description: Twenty Eleven child theme whose showcase starts on the third slide and has no post for the second.
+Template: twentyeleven
+*/
+
+.featured-post {
+	opacity: 0;
+	visibility: hidden;
+}
+
+#featured-post-3 {
+	opacity: 1;
+	visibility: visible;
+}

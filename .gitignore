@@ -2,5 +2,6 @@
 /vendor/
 /playwright-report/
 /test-results/
+.phpunit.result.cache
 /playwright/.cache/
 .DS_Store

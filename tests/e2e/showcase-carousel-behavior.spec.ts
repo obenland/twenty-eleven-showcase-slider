@@ -1,281 +1,160 @@
-import { test, expect } from '@playwright/test';
-import { wp } from './utils';
+import { expect, type Page } from '@playwright/test';
+import {
+	TITLES,
+	expectFeatured,
+	expectStillFeatured,
+	test,
+	waitForOtherVisitorsNextSlide,
+	wp,
+} from './utils';
 
 /**
- * End-to-end coverage for the showcase carousel's runtime behavior.
- *
- * The companion `twenty-eleven-showcase-slider.spec.ts` covers script
- * enqueue/dequeue. This file covers what visitors actually see: a row
- * of sticky featured posts that auto-rotates every 4 seconds, where
- * clicking a slide reveals its featured post, and where the carousel
- * pauses for visitors who prefer reduced motion.
- *
- * Tests in this file share one site setup — five sticky posts, each
- * with a sideloaded featured image, and a Showcase-templated page —
- * created once in beforeAll. They run serially because they mutate
- * shared front-end state (the active slide).
+ * End-to-end coverage for what visitors of the showcase see and do.
  */
-
-const POST_TITLES = [
-	'Quiet Mountains',
-	'A City After Rain',
-	'Morning at the Harbor',
-	'Across the Plains',
-	'Light Through the Trees',
-];
-
-let showcaseUrl: string;
-let stickyIds: string[] = [];
-let showcasePageId: string;
 
 /**
- * Provisions a Twenty Eleven showcase site: creates `POST_TITLES.length`
- * sticky posts, sideloads a featured image into each, and creates a
- * page assigned to the `showcase.php` template.
+ * Finds the slider link of a featured post.
  *
- * Returns the permalink of the showcase page so the test can `page.goto`.
+ * @param page  Page with the showcase.
+ * @param title Title of the post.
  */
-function provisionShowcaseSite(): string {
-	stickyIds = POST_TITLES.map( ( title, i ) => {
-		const postId = wp( [
-			'post',
-			'create',
-			'--post_type=post',
-			'--post_status=publish',
-			`--post_title=${ title }`,
-			'--porcelain',
-		] );
-
-		/*
-		 * `wp media import` accepts URLs and `--featured_image` attaches
-		 * the result as the post's thumbnail. picsum.photos returns a
-		 * stable image per seed, which keeps tests deterministic — but
-		 * if the network blips, the post just ends up as a text-only
-		 * showcase entry, which is still enough for the carousel tests.
-		 *
-		 * The `.jpg` suffix isn't decorative — wp-cli sniffs the file
-		 * type from the URL's extension and refuses URLs without one.
-		 */
-		try {
-			wp( [
-				'media',
-				'import',
-				`https://picsum.photos/seed/showcase-e2e-${ i }/1000/288.jpg`,
-				`--post_id=${ postId }`,
-				'--featured_image',
-				'--porcelain',
-			] );
-		} catch {
-			/* Featured image is decorative for these tests. */
-		}
-
-		return postId;
-	} );
-
-	wp( [
-		'option',
-		'update',
-		'sticky_posts',
-		JSON.stringify( stickyIds.map( ( id ) => Number( id ) ) ),
-		'--format=json',
-	] );
-
-	showcasePageId = wp( [
-		'post',
-		'create',
-		'--post_type=page',
-		'--post_status=publish',
-		'--post_title=Showcase Behavior',
-		'--porcelain',
-	] );
-	wp( [
-		'post',
-		'meta',
-		'update',
-		showcasePageId,
-		'_wp_page_template',
-		'showcase.php',
-	] );
-
-	return wp( [ 'post', 'url', showcasePageId ] );
-}
+const slide = ( page: Page, title: string ) =>
+	page.getByRole( 'link', { name: `Featuring: ${ title }` } );
 
 /**
- * Tears down everything provisioned by `provisionShowcaseSite` so the
- * suite leaves no residue behind. Idempotent — safe to call even when
- * some IDs are missing.
+ * Makes the page believe that its tab went to the background or came back.
+ *
+ * @param page   Page to change.
+ * @param hidden Whether the tab is hidden.
  */
-function teardownShowcaseSite(): void {
-	for ( const postId of stickyIds ) {
-		wp( [ 'post', 'delete', postId, '--force' ] );
-	}
-	if ( showcasePageId ) {
-		wp( [ 'post', 'delete', showcasePageId, '--force' ] );
-	}
-	wp( [ 'option', 'update', 'sticky_posts', '[]', '--format=json' ] );
-}
+const setTabHidden = ( page: Page, hidden: boolean ) =>
+	page.evaluate( ( value ) => {
+		Object.defineProperty( document, 'hidden', {
+			configurable: true,
+			get: () => value,
+		} );
+		document.dispatchEvent( new Event( 'visibilitychange' ) );
+	}, hidden );
 
-test.describe
-	.serial( 'Twenty Eleven Showcase Slider — carousel behavior', () => {
-	test.beforeAll( () => {
-		showcaseUrl = provisionShowcaseSite();
+test( 'features each sticky post for four seconds and starts over', async ( {
+	page,
+	pageUrl,
+} ) => {
+	const start = Date.now();
+
+	await page.goto( pageUrl );
+	await expectFeatured( page, TITLES[ 0 ] );
+	await expectFeatured( page, TITLES[ 1 ] );
+	await expectFeatured( page, TITLES[ 2 ] );
+	await expectFeatured( page, TITLES[ 0 ] );
+
+	expect( Date.now() - start ).toBeGreaterThan( 11_900 );
+} );
+
+test( 'clicking a slide features its post for a full four seconds', async ( {
+	page,
+	pageUrl,
+} ) => {
+	await page.goto( pageUrl );
+
+	// Late in the first slide's time, so that an old timer would cut the clicked one short.
+	await page.waitForFunction( () => performance.now() > 2_500 );
+	const clicked = Date.now();
+	await slide( page, TITLES[ 2 ] ).click();
+	await expectFeatured( page, TITLES[ 2 ] );
+	await expectFeatured( page, TITLES[ 0 ] );
+
+	expect( Date.now() - clicked ).toBeGreaterThan( 3_900 );
+} );
+
+test( 'clicking the current slide keeps its post', async ( {
+	page,
+	pageUrl,
+} ) => {
+	await page.goto( pageUrl );
+	await slide( page, TITLES[ 0 ] ).click();
+	await expectFeatured( page, TITLES[ 0 ] );
+} );
+
+test( 'stands still for visitors who prefer reduced motion, but follows clicks', async ( {
+	page,
+	pageUrl,
+} ) => {
+	await page.emulateMedia( { reducedMotion: 'reduce' } );
+	await page.goto( pageUrl );
+	await waitForOtherVisitorsNextSlide( page, pageUrl );
+	await expectStillFeatured( page, TITLES[ 0 ] );
+
+	await slide( page, TITLES[ 1 ] ).click();
+	await expectFeatured( page, TITLES[ 1 ] );
+	await waitForOtherVisitorsNextSlide( page, pageUrl );
+	await expectStillFeatured( page, TITLES[ 1 ] );
+} );
+
+test( 'pauses while the tab is hidden', async ( { page, pageUrl } ) => {
+	await page.goto( pageUrl );
+	await setTabHidden( page, true );
+	await waitForOtherVisitorsNextSlide( page, pageUrl );
+	await expectStillFeatured( page, TITLES[ 0 ] );
+
+	await setTabHidden( page, false );
+	await expectFeatured( page, TITLES[ 1 ] );
+} );
+
+test( 'pauses while the slider is scrolled out of view', async ( {
+	page,
+	pageUrl,
+} ) => {
+	const slider = page.locator( '.feature-slider' );
+
+	await page.setViewportSize( { width: 1280, height: 300 } );
+	await page.goto( pageUrl );
+	await page.getByRole( 'contentinfo' ).scrollIntoViewIfNeeded();
+	await expect( slider ).not.toBeInViewport();
+	await waitForOtherVisitorsNextSlide( page, pageUrl );
+	await expectStillFeatured( page, TITLES[ 0 ] );
+
+	await slider.scrollIntoViewIfNeeded();
+	await expectFeatured( page, TITLES[ 1 ] );
+} );
+
+test( 'advances in browsers that can’t tell whether the slider is in view', async ( {
+	page,
+	pageUrl,
+} ) => {
+	await page.addInitScript( () => {
+		delete ( window as any ).IntersectionObserver;
 	} );
+	await page.goto( pageUrl );
+	await expectFeatured( page, TITLES[ 1 ] );
+} );
 
-	test.afterAll( () => {
-		teardownShowcaseSite();
-	} );
+test( 'starts where a child theme starts and carries on past a slide without a post', async ( {
+	page,
+	pageUrl,
+} ) => {
+	wp( [ 'theme', 'activate', 'showcase-child' ] );
 
-	test( 'renders a slider with one entry per sticky post', async ( {
-		page,
-	} ) => {
-		await page.goto( showcaseUrl );
+	await page.goto( pageUrl );
+	await expectFeatured( page, 'Third story' );
+	await expectFeatured( page, 'First story' );
+	await expectFeatured( page, 'Second story', [] );
+	await expectFeatured( page, 'Third story' );
+} );
 
-		const slides = page.locator( '.feature-slider a' );
-		await expect( slides ).toHaveCount( POST_TITLES.length );
+test.describe( 'with a single sticky post', () => {
+	test.use( { stickyPosts: [ TITLES[ 0 ] ] } );
 
-		/*
-		 * Exactly one slide carries the .active class at any given time.
-		 */
-		await expect( page.locator( '.feature-slider a.active' ) ).toHaveCount(
-			1
-		);
-	} );
+	test( 'shows the post without a slider', async ( { page, pageUrl } ) => {
+		const errors: Error[] = [];
+		page.on( 'pageerror', ( error ) => errors.push( error ) );
 
-	test( 'auto-advances to the next slide within ~4 seconds', async ( {
-		page,
-	} ) => {
-		await page.goto( showcaseUrl );
+		await page.goto( pageUrl );
 
-		const initiallyActiveHash = await page
-			.locator( '.feature-slider a.active' )
-			.getAttribute( 'href' );
-		expect( initiallyActiveHash ).toBeTruthy();
-
-		/*
-		 * The carousel interval is 4000 ms. Give it a generous window
-		 * before failing — slow CI machines can lag by a second or two.
-		 */
 		await expect(
-			page.locator( '.feature-slider a.active' )
-		).not.toHaveAttribute( 'href', initiallyActiveHash!, {
-			timeout: 7_000,
-		} );
-
-		/*
-		 * Whichever slide is now active, its corresponding featured-post
-		 * section must be visible (opacity 1) and all others hidden.
-		 */
-		const activeHash = await page
-			.locator( '.feature-slider a.active' )
-			.getAttribute( 'href' );
-
-		await expect( page.locator( activeHash! ) ).toHaveCSS( 'opacity', '1' );
-	} );
-
-	test( 'clicking a slide activates it and shows its featured post', async ( {
-		page,
-	} ) => {
-		await page.goto( showcaseUrl );
-
-		const slides = page.locator( '.feature-slider a' );
-		const last = slides.nth( POST_TITLES.length - 1 );
-		const lastHash = await last.getAttribute( 'href' );
-
-		await last.click();
-
-		await expect( last ).toHaveClass( /(^|\s)active(\s|$)/ );
-		await expect( page.locator( lastHash! ) ).toHaveCSS( 'opacity', '1' );
-
-		/*
-		 * Other featured-post sections must NOT be the visible one.
-		 * Pick another section and assert it's hidden.
-		 */
-		const firstHash = await slides.nth( 0 ).getAttribute( 'href' );
-		await expect( page.locator( firstHash! ) ).toHaveCSS( 'opacity', '0' );
-	} );
-
-	test( 'clicking resets the auto-advance timer', async ( { page } ) => {
-		await page.goto( showcaseUrl );
-
-		const slides = page.locator( '.feature-slider a' );
-		const second = slides.nth( 1 );
-		const secondHash = await second.getAttribute( 'href' );
-
-		await second.click();
-		await expect( second ).toHaveClass( /(^|\s)active(\s|$)/ );
-
-		/*
-		 * 2.5 s after the click is well inside the 4 s window. The
-		 * timer reset means the slider must still be on the slide we
-		 * clicked — not have advanced from page-load t=0.
-		 */
-		await page.waitForTimeout( 2_500 );
-		const stillActiveHash = await page
-			.locator( '.feature-slider a.active' )
-			.getAttribute( 'href' );
-		expect( stillActiveHash ).toBe( secondHash );
-	} );
-
-	test( 'does NOT auto-advance with prefers-reduced-motion', async ( {
-		page,
-	} ) => {
-		/*
-		 * `page.emulateMedia` is set explicitly before navigation
-		 * rather than via `test.use({ reducedMotion })` because the
-		 * latter's interaction with `test.describe.serial` isn't
-		 * reliable — the option doesn't always propagate to the inner
-		 * context, so the script saw matchMedia.matches=false at init.
-		 */
-		await page.emulateMedia( { reducedMotion: 'reduce' } );
-		await page.goto( showcaseUrl );
-
-		const initiallyActiveHash = await page
-			.locator( '.feature-slider a.active' )
-			.getAttribute( 'href' );
-
-		/*
-		 * Wait well past one carousel interval. The active slide must
-		 * not have changed.
-		 */
-		await page.waitForTimeout( 5_000 );
-
-		const activeHashAfter = await page
-			.locator( '.feature-slider a.active' )
-			.getAttribute( 'href' );
-		expect( activeHashAfter ).toBe( initiallyActiveHash );
-	} );
-
-	test( 'pauses auto-advance when the tab becomes hidden', async ( {
-		page,
-	} ) => {
-		await page.goto( showcaseUrl );
-
-		const initiallyActiveHash = await page
-			.locator( '.feature-slider a.active' )
-			.getAttribute( 'href' );
-
-		/*
-		 * Override document.visibilityState and dispatch the event the
-		 * script listens for. This is the same mechanism browsers use
-		 * when a tab is backgrounded.
-		 */
-		await page.evaluate( () => {
-			Object.defineProperty( document, 'visibilityState', {
-				configurable: true,
-				get: () => 'hidden',
-			} );
-			Object.defineProperty( document, 'hidden', {
-				configurable: true,
-				get: () => true,
-			} );
-			document.dispatchEvent( new Event( 'visibilitychange' ) );
-		} );
-
-		await page.waitForTimeout( 5_000 );
-
-		const activeHashAfter = await page
-			.locator( '.feature-slider a.active' )
-			.getAttribute( 'href' );
-		expect( activeHashAfter ).toBe( initiallyActiveHash );
+			page.getByRole( 'heading', { name: TITLES[ 0 ] } )
+		).toBeVisible();
+		await expect( page.locator( '.feature-slider' ) ).toHaveCount( 0 );
+		expect( errors ).toEqual( [] );
 	} );
 } );

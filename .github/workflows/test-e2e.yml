@@ -29,6 +29,10 @@ on:
             - 'package-lock.json'
             - '.nvmrc'
             - '.github/workflows/test-e2e.yml'
+            - '.wp-env.tests.json'
+            - 'phpunit.xml'
+            - '.github/workflows/phpunit.yml'
+            - '.github/workflows/phpunit-coverage.yml'
             - '*.md'
 
 concurrency:
@@ -64,6 +68,9 @@ jobs:
 
             - name: Run Playwright tests
               run: npm run test:e2e
+
+            - name: Require 100% JavaScript coverage
+              run: npm run test:e2e:coverage
 
             - name: Upload Playwright report on failure
               if: failure()

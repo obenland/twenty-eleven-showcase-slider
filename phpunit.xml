@@ -1,0 +1,27 @@
+<phpunit
+		bootstrap="tests/bootstrap.php"
+		backupGlobals="false"
+		colors="true"
+		convertErrorsToExceptions="true"
+		convertWarningsToExceptions="true"
+>
+	<testsuites>
+		<testsuite name="twentyeleven">
+			<file>./tests/test-showcase-slider.php</file>
+		</testsuite>
+		<testsuite name="other-theme">
+			<file>./tests/test-other-theme.php</file>
+		</testsuite>
+	</testsuites>
+
+	<coverage>
+		<include>
+			<directory suffix=".php">./</directory>
+		</include>
+		<exclude>
+			<directory>./tests</directory>
+			<directory>./vendor</directory>
+			<directory>./node_modules</directory>
+		</exclude>
+	</coverage>
+</phpunit>
