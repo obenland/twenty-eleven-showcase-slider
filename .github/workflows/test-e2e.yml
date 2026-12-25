@@ -29,6 +29,10 @@ on:
             - 'package-lock.json'
             - '.nvmrc'
             - '.github/workflows/test-e2e.yml'
+            - '.wp-env.tests.json'
+            - 'phpunit.xml'
+            - '.github/workflows/phpunit.yml'
+            - '.github/workflows/phpunit-coverage.yml'
             - '*.md'
 
 concurrency:

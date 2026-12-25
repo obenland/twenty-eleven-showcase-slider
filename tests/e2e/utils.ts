@@ -71,13 +71,14 @@ function createSite( titles: string[], template: string ): string {
 
 /**
  * Deletes what `createSite` created and brings Twenty Eleven back.
+ *
+ * @param pageUrl Address of the page.
  */
-function resetSite(): void {
+function resetSite( pageUrl: string ): void {
 	wp( [
 		'eval',
 		`
-		$pages = get_posts( array( 'post_type' => 'page', 'title' => 'Showcase', 'fields' => 'ids' ) );
-		foreach ( array_merge( $pages, get_option( 'sticky_posts' ) ) as $id ) {
+		foreach ( array( url_to_postid( '${ pageUrl }' ), ...get_option( 'sticky_posts' ) ) as $id ) {
 			wp_delete_post( $id, true );
 		}
 		update_option( 'sticky_posts', array() );
@@ -111,8 +112,9 @@ export const test = base.extend<
 	template: [ 'showcase.php', { option: true } ],
 
 	pageUrl: async ( { stickyPosts, template }, use ) => {
-		await use( createSite( stickyPosts, template ) );
-		resetSite();
+		const pageUrl = createSite( stickyPosts, template );
+		await use( pageUrl );
+		resetSite( pageUrl );
 	},
 
 	coverageMap: [
