@@ -4,7 +4,7 @@
 	"private": true,
 	"description": "Adds carousel functionality to the Twenty Eleven Showcase template.",
 	"devDependencies": {
-		"@playwright/test": "^1.66.0",
+		"@playwright/test": "^1.66.1",
 		"@wordpress/env": "^12.4.1",
 		"@wordpress/scripts": "^38.0.1",
 		"istanbul-lib-coverage": "^3.2.2",
