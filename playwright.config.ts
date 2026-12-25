@@ -13,7 +13,12 @@ export default defineConfig( {
 		baseURL: `http://localhost:${ process.env.WP_ENV_PORT ?? '8888' }`,
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
-		video: 'retain-on-failure',
+		launchOptions: {
+			// Avatars must not make a test wait for another server.
+			args: [
+				'--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
+			],
+		},
 	},
 	projects: [
 		{

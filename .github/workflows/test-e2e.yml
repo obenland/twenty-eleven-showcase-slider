@@ -45,11 +45,12 @@ jobs:
             - name: npm install
               run: npm ci
 
-            - name: Install Playwright browsers
-              run: npm run test:e2e:install
-
-            - name: Start WordPress (with twentyeleven)
-              run: npm run start
+            - name: Start WordPress (with twentyeleven) and install the browser
+              # The runner has the system packages. Installing them again slows down the start of WordPress.
+              run: |
+                  node_modules/.bin/playwright install --only-shell chromium &
+                  npm run start
+                  wait $!
 
             - name: Run Playwright tests and require 100% JavaScript coverage
               run: npm run test:e2e:coverage

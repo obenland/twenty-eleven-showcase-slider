@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { TITLES, expectFeatured, test, wp } from './utils';
+import { TITLES, expectFeatured, test } from './utils';
 
 /**
  * End-to-end coverage for where the plugin replaces the theme's slider script.
@@ -23,7 +23,7 @@ const sliderScripts = ( page: Page ) =>
 
 test( 'activating the plugin on the Plugins screen sets the showcase in motion', async ( {
 	page,
-	pageUrl,
+	site,
 } ) => {
 	const pluginsUrl = '/wp-admin/plugins.php';
 	const pluginLink = ( action: string ) =>
@@ -32,47 +32,51 @@ test( 'activating the plugin on the Plugins screen sets the showcase in motion',
 			exact: true,
 		} );
 
-	wp( [ 'plugin', 'deactivate', 'twenty-eleven-showcase-slider' ] );
+	// The login form moves the focus while it is filled in, so sign in without it.
+	await page.request.get( '/wp-login.php' );
+	const login = await page.request.post( '/wp-login.php', {
+		form: { log: 'admin', pwd: 'password', testcookie: '1' },
+		maxRedirects: 0,
+	} );
+	expect( login.status() ).toBe( 302 );
 
-	try {
-		await page.goto( pageUrl );
-		expect( await sliderScripts( page ) ).toEqual( [ 'showcase.js' ] );
+	await page.goto( pluginsUrl );
+	await pluginLink( 'Deactivate' ).click();
+	await expect( pluginLink( 'Activate' ) ).toBeVisible();
 
-		await page.goto( pluginsUrl );
-		await page.getByLabel( 'Username or Email Address' ).fill( 'admin' );
-		await page.getByLabel( 'Password', { exact: true } ).fill( 'password' );
-		await page.getByRole( 'button', { name: 'Log In' } ).click();
-		await pluginLink( 'Activate' ).click();
-		await expect( pluginLink( 'Deactivate' ) ).toBeVisible();
+	await page.goto( site.showcaseUrl );
+	expect( await sliderScripts( page ) ).toEqual( [ 'showcase.js' ] );
 
-		await page.goto( pageUrl );
-		expect( await sliderScripts( page ) ).toEqual( [
-			'twenty-eleven-showcase-slider.min.js',
-		] );
-		await expectFeatured( page, TITLES[ 1 ] );
-	} finally {
-		wp( [ 'plugin', 'activate', 'twenty-eleven-showcase-slider' ] );
-	}
+	await page.goto( pluginsUrl );
+	await pluginLink( 'Activate' ).click();
+	await expect( pluginLink( 'Deactivate' ) ).toBeVisible();
+
+	await page.goto( site.showcaseUrl );
+	expect( await sliderScripts( page ) ).toEqual( [
+		'twenty-eleven-showcase-slider.min.js',
+	] );
+	await expectFeatured( page, TITLES[ 1 ] );
 } );
 
-test( 'loads nothing with another theme, even on a page that used the showcase', async ( {
+test( 'loads nothing on a page without the Showcase template', async ( {
 	page,
-	pageUrl,
+	site,
 } ) => {
-	wp( [ 'theme', 'activate', 'other-theme' ] );
-
-	await page.goto( pageUrl );
+	await page.goto( site.plainUrl );
 	await expect(
 		page.getByRole( 'heading', { name: 'Showcase', exact: true } )
 	).toBeVisible();
 	expect( await sliderScripts( page ) ).toEqual( [] );
 } );
 
-test.describe( 'on a page without the Showcase template', () => {
-	test.use( { template: 'default' } );
+test.describe( 'with another theme', () => {
+	test.use( { theme: 'other-theme' } );
 
-	test( 'loads nothing', async ( { page, pageUrl } ) => {
-		await page.goto( pageUrl );
+	test( 'loads nothing, even on a page that used the showcase', async ( {
+		page,
+		site,
+	} ) => {
+		await page.goto( site.showcaseUrl );
 		await expect(
 			page.getByRole( 'heading', { name: 'Showcase', exact: true } )
 		).toBeVisible();

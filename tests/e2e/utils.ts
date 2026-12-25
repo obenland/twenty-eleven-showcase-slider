@@ -17,104 +17,141 @@ export const TITLES = [
 	'Morning at the Harbor',
 ];
 
+let container = '';
+
 /**
- * Runs a wp-cli command inside the wp-env container, returning its stdout.
+ * Runs PHP code on the site, returning what it prints.
  *
- * Each argument is passed through individually (no shell interpolation),
- * so titles / paths with spaces or quotes don't need escaping and an
- * unsanitised value can't smuggle additional shell commands.
+ * Talks to the container directly. `wp-env run` takes longer, and asks wordpress.org
+ * for the latest version each time, so it only looks up the container.
  *
- * @param args Arguments to append after `wp` in the container.
+ * @param code PHP code.
  */
-export function wp( args: string[] ): string {
-	return execFileSync(
-		'npx',
-		[ '--no-install', 'wp-env', 'run', 'cli', 'wp', ...args ],
-		{
-			stdio: [ 'ignore', 'pipe', 'pipe' ],
-			cwd: process.cwd(),
-		}
+function runPhp( code: string ): string {
+	container ||= execFileSync(
+		'node_modules/.bin/wp-env',
+		[ 'run', 'cli', 'hostname' ],
+		{ stdio: [ 'ignore', 'pipe', 'pipe' ] }
 	)
+		.toString()
+		.trim();
+
+	return execFileSync( 'docker', [ 'exec', container, 'wp', 'eval', code ], {
+		stdio: [ 'ignore', 'pipe', 'pipe' ],
+	} )
 		.toString()
 		.trim();
 }
 
-/**
- * Creates sticky posts and a page, and returns the address of the page.
- *
- * @param titles   Titles of the sticky posts.
- * @param template Page template.
- */
-function createSite( titles: string[], template: string ): string {
-	return wp( [
-		'eval',
-		`
-		$sticky = array();
-		foreach ( json_decode( '${ JSON.stringify( titles ) }' ) as $i => $title ) {
-			$sticky[] = wp_insert_post( array(
-				'post_title'   => $title,
-				'post_content' => 'A featured story.',
-				'post_status'  => 'publish',
-				'post_date'    => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS * ( $i + 1 ) ),
-			) );
-		}
-		update_option( 'sticky_posts', $sticky );
-		echo get_permalink( wp_insert_post( array(
-			'post_title'  => 'Showcase',
-			'post_type'   => 'page',
-			'post_status' => 'publish',
-			'meta_input'  => array( '_wp_page_template' => '${ template }' ),
-		) ) );
-		`,
-	] );
-}
+type Site = {
+	/** Address of a page with the Showcase template. */
+	showcaseUrl: string;
+	/** Address of a page with the default template. */
+	plainUrl: string;
+	/** Posts that the showcase features, in order. */
+	postIds: number[];
+	/** The two pages above. */
+	pageIds: number[];
+	/** What the site looked like before the tests. */
+	before: { theme: string; stickyPosts: number[] };
+};
 
 /**
- * Deletes what `createSite` created and brings Twenty Eleven back.
- *
- * @param pageUrl Address of the page.
+ * Creates the posts and pages that all tests share.
  */
-function resetSite( pageUrl: string ): void {
-	wp( [
-		'eval',
-		`
-		foreach ( array( url_to_postid( '${ pageUrl }' ), ...get_option( 'sticky_posts' ) ) as $id ) {
+const createSite = (): Site =>
+	JSON.parse(
+		runPhp( `
+			$site = array(
+				'before' => array(
+					'theme'       => get_stylesheet(),
+					'stickyPosts' => get_option( 'sticky_posts' ),
+				),
+			);
+			foreach ( json_decode( '${ JSON.stringify( TITLES ) }' ) as $i => $title ) {
+				$site['postIds'][] = wp_insert_post( array(
+					'post_title'   => $title,
+					'post_content' => 'A featured story.',
+					'post_status'  => 'publish',
+					'post_date'    => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS * ( $i + 1 ) ),
+				) );
+			}
+			foreach ( array( 'showcaseUrl' => 'showcase.php', 'plainUrl' => 'default' ) as $key => $template ) {
+				$page_id = wp_insert_post( array(
+					'post_title'  => 'Showcase',
+					'post_type'   => 'page',
+					'post_status' => 'publish',
+					'meta_input'  => array( '_wp_page_template' => $template ),
+				) );
+				$site['pageIds'][] = $page_id;
+				$site[ $key ]      = get_permalink( $page_id );
+			}
+			update_option( 'sticky_posts', $site['postIds'] );
+			switch_theme( 'twentyeleven' );
+			echo wp_json_encode( $site );
+		` )
+	);
+
+/**
+ * Deletes what `createSite` created and leaves the site as it was, also after a failed test.
+ *
+ * @param site Posts, pages and earlier settings.
+ */
+const removeSite = ( { postIds, pageIds, before }: Site ) =>
+	runPhp( `
+		foreach ( array( ${ [ ...postIds, ...pageIds ] } ) as $id ) {
 			wp_delete_post( $id, true );
 		}
-		update_option( 'sticky_posts', array() );
-		switch_theme( 'twentyeleven' );
-		`,
-	] );
-}
+		update_option( 'sticky_posts', array( ${ before.stickyPosts } ) );
+		switch_theme( '${ before.theme }' );
+		activate_plugin( 'twenty-eleven-showcase-slider/twenty-eleven-showcase-slider.php' );
+	` );
 
 type Options = {
-	/** Titles of the sticky posts that the site has. */
-	stickyPosts: string[];
-	/** Template of the page at `pageUrl`. */
-	template: string;
-};
-
-type Fixtures = {
-	/** Address of a page that exists only during the test. */
-	pageUrl: string;
+	/** Active theme. */
+	theme: string;
+	/** Number of sticky posts. */
+	stickyPosts: number;
 };
 
 /**
- * Test function that gives each test its own site content.
+ * Test function whose tests share their posts and pages.
  *
  * With `COVERAGE` set, it also measures how much of the script the tests run.
  */
 export const test = base.extend<
-	Options & Fixtures,
-	{ coverageMap: CoverageMap }
+	Options & { site: Site },
+	{ sharedSite: Site; coverageMap: CoverageMap }
 >( {
-	stickyPosts: [ TITLES, { option: true } ],
-	template: [ 'showcase.php', { option: true } ],
+	theme: [ 'twentyeleven', { option: true } ],
+	stickyPosts: [ TITLES.length, { option: true } ],
 
-	pageUrl: async ( { stickyPosts, template }, use ) => {
-		const pageUrl = createSite( stickyPosts, template );
-		await use( pageUrl );
-		resetSite( pageUrl );
+	sharedSite: [
+		async ( {}, use ) => {
+			const site = createSite();
+			await use( site );
+			removeSite( site );
+		},
+		{ scope: 'worker' },
+	],
+
+	site: async ( { sharedSite, theme, stickyPosts }, use ) => {
+		const arrange = ( stylesheet: string, stickyIds: number[] ) =>
+			runPhp( `
+				switch_theme( '${ stylesheet }' );
+				update_option( 'sticky_posts', array( ${ stickyIds } ) );
+			` );
+		const { postIds } = sharedSite;
+		const isChanged =
+			theme !== 'twentyeleven' || stickyPosts !== postIds.length;
+
+		if ( isChanged ) {
+			arrange( theme, postIds.slice( 0, stickyPosts ) );
+		}
+		await use( sharedSite );
+		if ( isChanged ) {
+			arrange( 'twentyeleven', postIds );
+		}
 	},
 
 	coverageMap: [
@@ -140,22 +177,20 @@ export const test = base.extend<
 } );
 
 /**
- * Reads which slides are highlighted and which posts visitors can see, once posts finished fading.
+ * Reads which slides are highlighted and which posts visitors can see, skipping any fade.
  *
  * Reads both in one go, so that the next slide can't come in between.
  *
  * @param page Page with the showcase.
  */
 const readShowcase = ( page: Page ) =>
-	page.evaluate( async () => {
+	page.evaluate( () => {
 		const posts = Array.from(
 			document.querySelectorAll( '.featured-post' )
 		);
-		await Promise.allSettled(
-			posts
-				.flatMap( ( post ) => post.getAnimations() )
-				.map( ( fade ) => fade.finished )
-		);
+		posts
+			.flatMap( ( post ) => post.getAnimations() )
+			.forEach( ( fade ) => fade.finish() );
 
 		return {
 			highlighted: Array.from(
@@ -192,38 +227,4 @@ export async function expectFeatured(
 	await expect
 		.poll( () => readShowcase( page ), { timeout: 10_000 } )
 		.toEqual( { highlighted: [ `Featuring: ${ title }` ], shown } );
-}
-
-/**
- * Checks that the showcase features the given post right now.
- *
- * Doesn't wait, because a carousel that should stand still would come around to the post again.
- *
- * @param page  Page with the showcase.
- * @param title Title of the post.
- */
-export async function expectStillFeatured(
-	page: Page,
-	title: string
-): Promise< void > {
-	expect( await readShowcase( page ) ).toEqual( {
-		highlighted: [ `Featuring: ${ title }` ],
-		shown: [ title ],
-	} );
-}
-
-/**
- * Waits for longer than the carousel takes to advance, timed by a second visitor's carousel.
- *
- * @param page    Page whose carousel should stand still in the meantime.
- * @param pageUrl Address of the showcase page.
- */
-export async function waitForOtherVisitorsNextSlide(
-	page: Page,
-	pageUrl: string
-): Promise< void > {
-	const other = await page.context().newPage();
-	await other.goto( pageUrl );
-	await expectFeatured( other, TITLES[ 1 ] );
-	await other.close();
 }
