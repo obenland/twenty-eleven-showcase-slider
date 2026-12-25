@@ -12,7 +12,6 @@ updates:
           - 'obenland'
       labels:
           - 'dependencies'
-          - 'composer'
 
     # Enable version updates for npm
     - package-ecosystem: 'npm'
