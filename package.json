@@ -4,10 +4,26 @@
 	"private": true,
 	"description": "Adds carousel functionality to the Twenty Eleven Showcase template.",
 	"devDependencies": {
-		"@playwright/test": "^1.60.0",
-		"@wordpress/env": "^11.6.0",
-		"@wordpress/scripts": "^32.2.0",
-		"terser": "^5.48.0"
+		"@playwright/test": "^1.66.1",
+		"@wordpress/env": "^12.4.1",
+		"@wordpress/scripts": "^38.0.1",
+		"istanbul-lib-coverage": "^3.2.2",
+		"istanbul-lib-instrument": "^6.0.3",
+		"terser": "^5.51.4"
+	},
+	"overrides": {
+		"express@^4.22.1": {
+			"qs": "~6.16.1"
+		},
+		"markdownlint-cli": "^0.50.1",
+		"micromark-extension-math@^3.1.0": {
+			"katex": "^0.18.2"
+		},
+		"rimraf": "^6.1.6",
+		"svgo@^3.3.5": {
+			"css-select": "^7.0.0",
+			"css-what": "^8.1.0"
+		}
 	},
 	"scripts": {
 		"wp-env": "wp-env",
@@ -16,7 +32,13 @@
 		"start": "wp-env start",
 		"stop": "wp-env stop",
 		"destroy": "wp-env destroy",
+		"start:tests": "wp-env start --config .wp-env.tests.json",
+		"stop:tests": "wp-env stop --config .wp-env.tests.json",
+		"destroy:tests": "wp-env destroy --config .wp-env.tests.json",
+		"test:php": "wp-env run cli --config .wp-env.tests.json --env-cwd=wp-content/plugins/twenty-eleven-showcase-slider composer test",
+		"test:php:coverage": "wp-env run cli --config .wp-env.tests.json --env-cwd=wp-content/plugins/twenty-eleven-showcase-slider composer test-coverage",
 		"test:e2e": "playwright test",
+		"test:e2e:coverage": "COVERAGE=1 playwright test",
 		"test:e2e:ui": "playwright test --ui",
 		"test:e2e:install": "playwright install --with-deps chromium"
 	}

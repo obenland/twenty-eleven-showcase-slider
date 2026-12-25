@@ -1,128 +1,85 @@
-import { test, expect } from '@playwright/test';
-import { wp } from './utils';
+import { expect, type Page } from '@playwright/test';
+import { TITLES, expectFeatured, test } from './utils';
 
 /**
- * End-to-end coverage for Twenty Eleven Showcase Slider.
- *
- * The plugin is a no-op unless the active theme is Twenty Eleven (the
- * file early-returns otherwise). It then registers a carousel script
- * and, on `wp_enqueue_scripts`, swaps the theme's default
- * `twentyeleven-showcase` script out for its own carousel script —
- * but only on pages using the `showcase.php` page template.
- *
- * Three things to pin:
- *
- * 1. On a normal page (non-showcase template), the plugin must NOT
- *    enqueue its carousel script and must NOT dequeue the default
- *    twentyeleven-showcase script. Regression check that the path
- *    filter on `is_page_template( 'showcase.php' )` is honoured.
- *
- * 2. On a page using the Showcase template, the plugin's carousel
- *    script IS enqueued — i.e. the user-visible behaviour the plugin
- *    exists to provide actually happens.
- *
- * 3. On the Showcase template, the theme's default
- *    `twentyeleven-showcase` script is correctly dequeued, so the two
- *    don't conflict on the same page.
+ * End-to-end coverage for where the plugin replaces the theme's slider script.
  */
 
-test.describe( 'Twenty Eleven Showcase Slider', () => {
-	test( 'plugin script is NOT enqueued, theme script unchanged, on a regular page', async ( {
-		page,
-	} ) => {
-		const pageId = wp( [
-			'post',
-			'create',
-			'--post_type=page',
-			'--post_status=publish',
-			'--post_title=Plain page',
-			'--porcelain',
-		] );
-		const permalink = wp( [ 'post', 'url', pageId ] );
+/**
+ * Lists the slider scripts on a page, the plugin's and the theme's.
+ *
+ * @param page Page to look at.
+ */
+const sliderScripts = ( page: Page ) =>
+	page
+		.locator( 'script[src*="showcase"]' )
+		.evaluateAll( ( scripts ) =>
+			scripts.map( ( script ) =>
+				new URL( ( script as HTMLScriptElement ).src ).pathname
+					.split( '/' )
+					.pop()
+			)
+		);
 
-		await page.goto( permalink );
+test( 'activating the plugin on the Plugins screen sets the showcase in motion', async ( {
+	page,
+	site,
+} ) => {
+	const pluginsUrl = '/wp-admin/plugins.php';
+	const pluginLink = ( action: string ) =>
+		page.getByRole( 'link', {
+			name: `${ action } Twenty Eleven Showcase Slider`,
+			exact: true,
+		} );
 
-		// The plugin's script tag has handle `twenty-eleven-showcase-slider`,
-		// which appears in the rendered <script src=...> URL when enqueued.
-		const sliderScripts = await page
-			.locator( 'script[src*="twenty-eleven-showcase-slider"]' )
-			.count();
-		expect( sliderScripts ).toBe( 0 );
-
-		// On a plain (non-showcase-template) page neither Twenty Eleven
-		// nor this plugin enqueues the `twentyeleven-showcase` script —
-		// the theme only registers it for showcase-template pages. So
-		// the count of theme `showcase.js` tags is expected to be 0
-		// here. Paired with the showcase-template test below, this
-		// pins that the plugin only dequeues the theme script on the
-		// template (it can't dequeue what isn't enqueued in the first
-		// place) and doesn't accidentally enqueue it outside that
-		// narrow window either.
-		const themeShowcaseScripts = await page
-			.locator( 'script[src*="/themes/twentyeleven/js/showcase"]' )
-			.count();
-		expect( themeShowcaseScripts ).toBe( 0 );
+	// The login form moves the focus while it is filled in, so sign in without it.
+	await page.request.get( '/wp-login.php' );
+	const login = await page.request.post( '/wp-login.php', {
+		form: { log: 'admin', pwd: 'password', testcookie: '1' },
+		maxRedirects: 0,
 	} );
+	expect( login.status() ).toBe( 302 );
 
-	test( 'plugin script IS enqueued on a page using the Showcase template', async ( {
+	await page.goto( pluginsUrl );
+	await pluginLink( 'Deactivate' ).click();
+	await expect( pluginLink( 'Activate' ) ).toBeVisible();
+
+	await page.goto( site.showcaseUrl );
+	expect( await sliderScripts( page ) ).toEqual( [ 'showcase.js' ] );
+
+	await page.goto( pluginsUrl );
+	await pluginLink( 'Activate' ).click();
+	await expect( pluginLink( 'Deactivate' ) ).toBeVisible();
+
+	await page.goto( site.showcaseUrl );
+	expect( await sliderScripts( page ) ).toEqual( [
+		'twenty-eleven-showcase-slider.min.js',
+	] );
+	await expectFeatured( page, TITLES[ 1 ] );
+} );
+
+test( 'loads nothing on a page without the Showcase template', async ( {
+	page,
+	site,
+} ) => {
+	await page.goto( site.plainUrl );
+	await expect(
+		page.getByRole( 'heading', { name: 'Showcase', exact: true } )
+	).toBeVisible();
+	expect( await sliderScripts( page ) ).toEqual( [] );
+} );
+
+test.describe( 'with another theme', () => {
+	test.use( { theme: 'other-theme' } );
+
+	test( 'loads nothing, even on a page that used the showcase', async ( {
 		page,
+		site,
 	} ) => {
-		// Create a page assigned to the showcase.php template.
-		const pageId = wp( [
-			'post',
-			'create',
-			'--post_type=page',
-			'--post_status=publish',
-			'--post_title=Showcase test',
-			'--porcelain',
-		] );
-		wp( [
-			'post',
-			'meta',
-			'update',
-			pageId,
-			'_wp_page_template',
-			'showcase.php',
-		] );
-
-		const permalink = wp( [ 'post', 'url', pageId ] );
-		await page.goto( permalink );
-
-		const sliderScripts = await page
-			.locator( 'script[src*="twenty-eleven-showcase-slider"]' )
-			.count();
-		expect( sliderScripts ).toBeGreaterThanOrEqual( 1 );
-	} );
-
-	test( 'theme default twentyeleven-showcase script is dequeued on the Showcase template', async ( {
-		page,
-	} ) => {
-		const pageId = wp( [
-			'post',
-			'create',
-			'--post_type=page',
-			'--post_status=publish',
-			'--post_title=Showcase dequeue test',
-			'--porcelain',
-		] );
-		wp( [
-			'post',
-			'meta',
-			'update',
-			pageId,
-			'_wp_page_template',
-			'showcase.php',
-		] );
-
-		const permalink = wp( [ 'post', 'url', pageId ] );
-		await page.goto( permalink );
-
-		// The theme's default script handle is `twentyeleven-showcase`.
-		// We need to count tags whose src ends with the theme's
-		// `showcase.js`, NOT our plugin's `twenty-eleven-showcase-slider.js`.
-		const themeShowcaseScripts = await page
-			.locator( 'script[src*="/themes/twentyeleven/js/showcase"]' )
-			.count();
-		expect( themeShowcaseScripts ).toBe( 0 );
+		await page.goto( site.showcaseUrl );
+		await expect(
+			page.getByRole( 'heading', { name: 'Showcase', exact: true } )
+		).toBeVisible();
+		expect( await sliderScripts( page ) ).toEqual( [] );
 	} );
 } );

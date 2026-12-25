@@ -15,7 +15,11 @@
 .distignore
 .gitignore
 .nvmrc
+.phpunit.result.cache
 .wp-env.json
+.wp-env.tests.json
+AGENTS.md
+CLAUDE.md
 composer.json
 composer.lock
 package.json
