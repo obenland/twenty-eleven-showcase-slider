@@ -34,7 +34,7 @@ jobs:
                       wp: 'trunk'
         env:
             WP_ENV_PHP_VERSION: ${{ matrix.php }}
-            WP_ENV_CORE: ${{ matrix.wp == 'trunk' && 'WordPress/WordPress' || 'https://wordpress.org/wordpress-latest.zip' }}
+            WP_ENV_CORE: ${{ matrix.wp == 'trunk' && 'WordPress/WordPress#master' || 'https://wordpress.org/wordpress-latest.zip' }}
         steps:
             - uses: actions/checkout@v7
 
