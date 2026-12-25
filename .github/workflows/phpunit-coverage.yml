@@ -1,0 +1,43 @@
+name: PHPUnit Coverage
+
+on:
+    pull_request:
+        branches: [trunk]
+        paths-ignore:
+            - '.wordpress-org/**'
+            - '*.md'
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    php-coverage:
+        name: PHP Coverage
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        env:
+            WP_ENV_CORE: 'https://wordpress.org/wordpress-latest.zip'
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Setup Node.js (.nvmrc)
+              uses: actions/setup-node@v7
+              with:
+                  node-version-file: '.nvmrc'
+                  cache: npm
+
+            - name: Install PHP dependencies
+              run: composer install --prefer-dist --no-progress
+
+            - name: npm install
+              run: npm ci
+
+            - name: Start WordPress with Xdebug
+              run: npm run start:tests -- --xdebug=coverage
+
+            - name: Require 100% coverage
+              run: npm run test:php:coverage

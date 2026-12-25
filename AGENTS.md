@@ -13,7 +13,7 @@ The default branch is `trunk`. `README.md` is also the WordPress.org readme, so 
 Use the Node version in `.nvmrc`.
 
 ```bash
-composer install       # PHPCS with the WordPress standard
+composer install       # PHPCS with the WordPress standard, and PHPUnit
 npm ci
 
 npm run build          # regenerates js/twenty-eleven-showcase-slider.min.js
@@ -25,10 +25,16 @@ vendor/bin/phpcs --standard=WordPress --extensions=php --ignore="node_modules,ve
 npm run start
 npm run test:e2e:install
 npm run test:e2e
+npm run test:e2e:coverage    # same tests against the unminified script, fails below 100% coverage
+
+# PHPUnit in a second local site
+npm run start:tests          # add “-- --xdebug=coverage” for the coverage command
+npm run test:php
+npm run test:php:coverage    # fails below 100% coverage
 ```
 
-- There are no unit tests.
-- If port 8888 is taken, set `WP_ENV_PORT` for both `npm run start` and `npm run test:e2e`.
+- PHPUnit runs twice, once with Twenty Eleven and once with another theme, because the plugin checks the theme only once, while loading. Each test file belongs to one of the two suites in `phpunit.xml`.
+- If port 8888 is taken, set `WP_ENV_PORT` for both `npm run start` and `npm run test:e2e`. The PHPUnit site uses port 8889, which the same variable changes.
 - `composer install` creates a `composer.lock`. The repo doesn’t track one, so don’t commit it.
 - The PHPCS job runs on every push. Its lint step never fails, but the next step, `cs2pr`, fails the job on any error or warning. It isn’t a required check.
 - The required “Playwright E2E” check only starts when a PR touches files in its path filter. A PR that touches none of them stays blocked, so add the path there.
@@ -43,12 +49,12 @@ npm run test:e2e
 ## Gotchas
 
 - **Commit the minified file.** The deploy has no build step, so after changing `js/twenty-eleven-showcase-slider.js`, run `npm run build` and commit both files.
-- **The tests don’t cover the minified file.** The local site sets `SCRIPT_DEBUG`, which loads the unminified one. To test the minified one, turn `SCRIPT_DEBUG` off under `config` in a `.wp-env.override.json`, and don’t commit that file.
+- **The local site loads the minified file,** so that the e2e tests cover what ships. To work on the unminified one without rebuilding, turn `SCRIPT_DEBUG` on under `config` in a `.wp-env.override.json`, and don’t commit that file.
 - Other code may refer to the script handle `twenty-eleven-showcase-slider` or the two `twentyeleven_showcase_slider_*` functions, so keep those names.
 
 ## Release and WordPress.org sync
 
 - **Releasing:** set the same whole number in the `Version` header and `Stable tag` in `README.md`, add a changelog entry, and rebuild the minified file. Then push a tag with that number (`5`). `deploy.yml` publishes it to WordPress.org, unless that version already exists there. The version in `package.json` isn’t used.
 - **Readme and assets:** a push to `trunk` that changes `Tested up to` or `.wordpress-org/` (the live preview’s blueprint) goes live right away, for the released version too. Other `README.md` changes go out with the next release. Nothing is synced while `Stable tag` names a version that isn’t on WordPress.org yet, so push the release tag right after merging a version bump.
-- **Tested up to:** `update-tested-up-to.yml` checks for a new WordPress version every Friday, runs the e2e tests against it, then opens and merges its own PR.
+- **Tested up to:** `update-tested-up-to.yml` checks for a new WordPress version every Friday, runs PHPUnit and the e2e tests against it, then opens and merges its own PR.
 - **What ships:** everything not listed in `.distignore`. Add new development files there.

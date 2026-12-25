@@ -88,6 +88,9 @@ jobs:
                   node-version-file: '.nvmrc'
                   cache: npm
 
+            - name: Install PHP dependencies
+              run: composer install --prefer-dist --no-progress
+
             - name: npm install
               run: npm ci
 
@@ -97,8 +100,29 @@ jobs:
             - name: Start WordPress (latest stable, with twentyeleven)
               run: npm run start
 
+            - name: Start WordPress test environment
+              run: npm run start:tests
+
+            - name: Check that both sites run the new WordPress version
+              env:
+                  EXPECTED: ${{ needs.check.outputs.full }}
+              run: |
+                  npm run wp-env -- run cli wp core version | grep -Fx "$EXPECTED"
+                  npm run wp-env -- run cli --config .wp-env.tests.json wp core version | grep -Fx "$EXPECTED"
+
+            - name: Run PHPUnit against latest WordPress
+              run: npm run test:php
+
             - name: Run Playwright E2E against latest WordPress
               run: npm run test:e2e
+
+            - name: Upload Playwright report on failure
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: playwright-report
+                  path: playwright-report/
+                  retention-days: 14
 
     update:
         needs: [check, validate]

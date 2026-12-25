@@ -4,7 +4,20 @@
 	},
 	"require-dev": {
 		"dealerdirect/phpcodesniffer-composer-installer": "^1.2.1",
-		"wp-coding-standards/wpcs": "^3.3"
+		"phpunit/phpunit": "^9.6",
+		"wp-coding-standards/wpcs": "^3.3",
+		"yoast/phpunit-polyfills": "^4.0"
+	},
+	"scripts": {
+		"test": [
+			"phpunit --testsuite twentyeleven",
+			"WP_TESTS_THEME=other phpunit --testsuite other-theme"
+		],
+		"test-coverage": [
+			"BOOTSTRAP_COVERAGE=/tmp/twentyeleven-load.cov XDEBUG_MODE=coverage phpunit --testsuite twentyeleven --coverage-php /tmp/twentyeleven.cov",
+			"BOOTSTRAP_COVERAGE=/tmp/other-theme-load.cov WP_TESTS_THEME=other XDEBUG_MODE=coverage phpunit --testsuite other-theme --coverage-php /tmp/other-theme.cov",
+			"php tests/merge-coverage.php /tmp/twentyeleven-load.cov /tmp/twentyeleven.cov /tmp/other-theme-load.cov /tmp/other-theme.cov"
+		]
 	},
 	"config": {
 		"allow-plugins": {
